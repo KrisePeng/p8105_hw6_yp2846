@@ -1,0 +1,93 @@
+---
+title: "p8105_hw6_yp2846"
+output: github_document
+---
+```{r}
+library(tidyverse)
+library(p8105.datasets)
+library(modelr)
+
+set.seed(123)
+```
+
+## Problem 1
+```{r}
+homicide_df <- read.csv("./data/homicide-data.csv", 
+                        na =c("NA","."," ","Unknown"))|>
+  janitor::clean_names() |>
+  mutate(
+    city_state = str_c(city, state, sep = ", "),
+    resolved = if_else(disposition %in% c("Closed by arrest","Closed without arrest"),1,0),
+    victim_age = as.numeric(victim_age)
+  )|>
+  filter(
+    !city_state %in% c("Dallas, TX","Phoenix, AZ","Kansas City, Mo", "Tulsa, AL"),
+    victim_race %in% c("White","Black")
+  )
+```
+
+```{r}
+baltimore_df <-
+  homicide_df |>
+  filter(city_state == "Baltimore, MD")
+
+fit.raw = glm(
+  resolved ~ victim_age + victim_sex + victim_race, 
+  data = baltimore_df, 
+  family=binomial)|>
+  broom::tidy(
+    conf.int = TRUE,
+    exponentiate = TRUE
+  )|>
+  filter(term == "victim_sexMale")|>
+  select(term, estimate, conf.low, conf.high)
+fit.raw
+```
+
+```{r}
+city_results =
+  homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    models = map(
+      data,
+      \(df) glm(
+        resolved ~ victim_age + victim_sex + victim_race,
+        data = df,
+        family = binomial()
+      )
+    ),
+    results = map(
+      models,
+      \(fit) broom::tidy(
+        fit,
+        conf.int = TRUE,
+        exponentiate = TRUE
+      )
+    )
+  ) |>
+  select(city_state, results) |>
+  unnest(results) |>
+  filter(term == "victim_sexMale") |>
+  select(city_state, estimate, conf.low, conf.high)
+
+city_results
+```
+```{r}
+city_results |>
+  mutate(
+    city_state = fct_reorder(city_state, estimate)
+  ) |>
+  ggplot(aes(x = estimate, y = city_state)) +
+  geom_point() +
+  geom_errorbar(
+    aes(xmin = conf.low, xmax = conf.high),
+    orientation = "y"
+  ) +
+  geom_vline(xintercept = 1,
+             color = "red") 
+```
+
+## Problem 2
+
+
