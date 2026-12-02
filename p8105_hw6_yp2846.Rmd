@@ -5,14 +5,12 @@ output: github_document
 ```{r}
 library(tidyverse)
 library(modelr)
-
-set.seed(123)
 ```
 
 ## Problem 1
 ```{r}
 homicide_df <- read.csv("./data/homicide-data.csv", 
-                        na =c("NA","."," ","Unknown"))|>
+                        na = c("NA","."," ","Unknown"))|>
   janitor::clean_names() |>
   mutate(
     city_state = str_c(city, state, sep = ", "),
@@ -20,10 +18,12 @@ homicide_df <- read.csv("./data/homicide-data.csv",
     victim_age = as.numeric(victim_age)
   )|>
   filter(
-    !city_state %in% c("Dallas, TX","Phoenix, AZ","Kansas City, Mo", "Tulsa, AL"),
+    !city_state %in% c("Dallas, TX","Phoenix, AZ","Kansas City, MO", "Tulsa, AL"),
     victim_race %in% c("White","Black")
   )
 ```
+
+Homicides classified as either "Closed by arrest" or "Closed without arrest" were considered resolved, while open cases were considered unresolved.
 
 ```{r}
 baltimore_df <-
@@ -31,17 +31,21 @@ baltimore_df <-
   filter(city_state == "Baltimore, MD")
 
 fit.raw = glm(
-  resolved ~ victim_age + victim_sex + victim_race, 
-  data = baltimore_df, 
-  family=binomial)|>
+  resolved ~ victim_age + victim_sex + victim_race,
+  data = baltimore_df,
+  family = binomial()
+)
+
+fit.raw |>
   broom::tidy(
     conf.int = TRUE,
     exponentiate = TRUE
-  )|>
-  filter(term == "victim_sexMale")|>
+  ) |>
+  filter(term == "victim_sexMale") |>
   select(term, estimate, conf.low, conf.high)
-fit.raw
 ```
+
+After adjusting for victim age and race, the estimated odds ratio for homicide resolution comparing male victims to female victims is 0.3546711 with a 95% confidence interval of (0.2672667, 0.4679109). Homicides involving male victims have approximately 64.5% lower odds of resolution than those involving female victims. The confidence interval does not include 1, suggesting a statistically significant association.
 
 ```{r}
 city_results =
@@ -72,7 +76,7 @@ city_results =
 
 city_results
 ```
-```{r fig.width=8, fig.height=10}
+```{r, fig.width=8, fig.height=10}
 city_results |>
   mutate(
     city_state = fct_reorder(city_state, estimate)
@@ -84,8 +88,14 @@ city_results |>
     orientation = "y"
   ) +
   geom_vline(xintercept = 1,
-             color = "red") 
+             color = "red") +
+  labs(
+  title = "Adjusted Odds Ratios of Homicide Resolution by City",
+  x = "Adjusted Odds Ratio (Male vs. Female)",
+  y = "City"
+)
 ```
+
 The estimated adjusted odds ratios are below 1 in most cities, suggesting that homicides involving male victims generally have lower odds of resolution than those involving female victims after adjusting for victim age and race. Fresno, Minneapolis, and Stockton have estimated odds ratios above 1, but their 95% confidence intervals include 1. New York and Long Beach have the lowest estimated odds ratios. The widths of the confidence intervals vary across cities, indicating differences in estimation precision.
 
 ## Problem 2
@@ -99,7 +109,7 @@ weather_clean =
   select(tmax, tmin, prcp) |>
   drop_na()
 
- weather_clean|>
+ weather_clean |>
    summarize(
      across(everything(), \(x) sum(is.na(x)))
    )
@@ -212,8 +222,146 @@ bootstrap_results |>
 The confidence intervals were constructed using the 2.5th and 97.5th percentiles of the 5000 bootstrap estimates.
 
 ## Problem 3
+```{r}
+birthweight_df =
+  read_csv("data/birthweight.csv") |>
+  mutate(
+    babysex = factor(babysex,
+                     levels = c(1, 2),
+                     labels = c("Male", "Female")),
+    frace = factor(frace),
+    mrace = factor(mrace),
+    malform = factor(malform,
+                     levels = c(0, 1),
+                     labels = c("Absent", "Present"))
+  )
 
+birthweight_df |>
+  summarize(across(everything(), \(x) sum(is.na(x))))
 
+birthweight_df =
+  birthweight_df |>
+  drop_na()
+```
+The birthweight dataset was cleaned by converting baby sex, father's race, mother's race, and the presence of malformations into categorical variables. No missing values were identified in the dataset.
+
+```{r}
+my_model =
+  lm(
+    bwt ~ bhead + blength + gaweeks +
+      babysex + smoken + wtgain + ppbmi,
+    data = birthweight_df
+  )
+
+my_model |>
+  broom::tidy() |>
+  knitr::kable(digits = 3)
+```
+
+I proposed a multiple linear regression model based on variables that may be associated with birthweight. Head circumference and birth length were included as measures of newborn body size. Gestational age and infant sex were included as infant characteristics, while maternal smoking, weight gain during pregnancy, and pre-pregnancy BMI were included to account for maternal characteristics. The model was constructed based on the potential relevance of these predictors rather than relying solely on statistical significance.
+
+```{r}
+birthweight_df |>
+  add_predictions(my_model) |>
+  add_residuals(my_model) |>
+  ggplot(aes(x = pred, y = resid)) +
+  geom_point(alpha = 0.3) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed",
+    color = "red"
+  ) +
+  labs(
+    title = "Residuals vs. Fitted Values",
+    x = "Fitted Birthweight (g)",
+    y = "Residuals (g)"
+  ) 
+```
+
+Most residuals are centered around zero, particularly for fitted birthweights between 2500 and 3800 grams. However, the spread of the residuals is not entirely constant, suggesting potential heteroscedasticity. Several large positive residuals are observed at lower fitted values, indicating that the model substantially underestimates birthweight for some observations. These patterns suggest that the model fits most observations reasonably well but has limitations when predicting extreme cases. A few fitted values are negative, which is not physically plausible for birthweight and highlights a limitation of the linear model for extreme observations.
+
+```{r}
+set.seed(123)
+
+cv_df =
+  crossv_mc(birthweight_df, 100, test = 0.2) |>
+  mutate(
+    train = map(train, as_tibble),
+    test = map(test, as_tibble)
+  ) |>
+  mutate(
+    my_mod = map(
+      train,
+      \(df) lm(
+        bwt ~ bhead + blength + gaweeks +
+          babysex + smoken + wtgain + ppbmi,
+        data = df
+      )
+    ),
+    simple_mod = map(
+      train,
+      \(df) lm(bwt ~ blength + gaweeks, data = df)
+    ),
+    interaction_mod = map(
+      train,
+      \(df) lm(bwt ~ bhead * blength * babysex,
+               data = df)
+    )
+  ) |>
+  mutate(
+    rmse_my = map2_dbl(my_mod, test, rmse),
+    rmse_simple = map2_dbl(simple_mod, test, rmse),
+    rmse_interaction = map2_dbl(interaction_mod, test, rmse)
+  )
+```
+
+```{r}
+cv_results =
+  cv_df |>
+  select(starts_with("rmse")) |>
+  pivot_longer(
+    everything(),
+    names_to = "model",
+    values_to = "rmse"
+  ) |>
+  mutate(
+    model = recode(
+      model,
+      rmse_my = "Proposed model",
+      rmse_simple = "Simple model",
+      rmse_interaction = "Interaction model"
+    )
+  )
+
+cv_results |>
+  ggplot(aes(x = model, y = rmse, fill = model)) +
+  geom_violin() +
+  geom_boxplot(width = 0.1) +
+  labs(
+    title = "Cross-Validated Prediction Error",
+    x = "Model",
+    y = "RMSE (g)"
+  ) +
+  theme(legend.position = "none")
+```
+
+Monte Carlo cross-validation was performed using 100 random splits, with 80% of the observations used for training and 20% used for testing.
+
+The proposed model has the lowest median RMSE of approximately 283 grams, followed by the interaction model at approximately 288 grams and the simple model at approximately 329 grams. The simple model also exhibits greater variability in prediction error across the random splits.
+
+Although the RMSE distributions of the proposed and interaction models overlap considerably, the proposed model generally achieves lower prediction errors. Overall, the proposed model demonstrates the best out-of-sample predictive performance among the three models.
+
+```{r}
+cv_results |>
+  group_by(model) |>
+  summarize(
+    mean_rmse = mean(rmse),
+    sd_rmse = sd(rmse),
+    .groups = "drop"
+  ) |>
+  arrange(mean_rmse) |>
+  knitr::kable(digits = 3)
+```
 
 
 
