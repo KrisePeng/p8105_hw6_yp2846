@@ -14,7 +14,7 @@ homicide_df <- read.csv("./data/homicide-data.csv",
   janitor::clean_names() |>
   mutate(
     city_state = str_c(city, state, sep = ", "),
-    resolved = if_else(disposition %in% c("Closed by arrest","Closed without arrest"),1,0),
+    resolved = if_else(disposition == "Closed by arrest",1,0),
     victim_age = as.numeric(victim_age)
   )|>
   filter(
@@ -23,7 +23,7 @@ homicide_df <- read.csv("./data/homicide-data.csv",
   )
 ```
 
-Homicides classified as either "Closed by arrest" or "Closed without arrest" were considered resolved, while open cases were considered unresolved.
+Homicides classified as "Closed by arrest" was considered resolved, while open cases and closed withou arrest were considered unresolved.
 
 ```{r}
 baltimore_df <-
@@ -45,7 +45,7 @@ fit.raw |>
   select(term, estimate, conf.low, conf.high)
 ```
 
-After adjusting for victim age and race, the estimated odds ratio for homicide resolution comparing male victims to female victims is 0.3546711 with a 95% confidence interval of (0.2672667, 0.4679109). Homicides involving male victims have approximately 64.5% lower odds of resolution than those involving female victims. The confidence interval does not include 1, suggesting a statistically significant association.
+In Baltimore, after adjusting for victim age and race, the estimated odds ratio for homicide resolution comparing male victims to female victims is 0.426, with a 95% confidence interval of (0.3241, 0.5576). Homicides involving male victims have approximately 57.4% lower odds of resolution than those involving female victims. The confidence interval does not include 1, suggesting a statistically significant association.
 
 ```{r}
 city_results =
@@ -96,7 +96,7 @@ city_results |>
 )
 ```
 
-The estimated adjusted odds ratios are below 1 in most cities, suggesting that homicides involving male victims generally have lower odds of resolution than those involving female victims after adjusting for victim age and race. Fresno, Minneapolis, and Stockton have estimated odds ratios above 1, but their 95% confidence intervals include 1. New York and Long Beach have the lowest estimated odds ratios. The widths of the confidence intervals vary across cities, indicating differences in estimation precision.
+The estimated adjusted odds ratios are below 1 in most cities, suggesting that homicides involving male victims generally have lower odds of resolution than those involving female victims after adjusting for victim age and race. Albuquerque, Stockton, and Fresno have relatively high estimated odds ratios, but their 95% confidence intervals include 1. New York has the lowest estimated odds ratio, followed by Baton Rouge and Omaha. Several cities, including Baltimore and Chicago, have confidence intervals entirely below 1, suggesting statistically significant associations. The widths of the confidence intervals vary across cities, indicating differences in estimation precision.
 
 ## Problem 2
 ```{r}
@@ -106,6 +106,7 @@ glimpse(weather_df)
 
 weather_clean =
   weather_df |>
+  filter(name == "CentralPark_NY") |>
   select(tmax, tmin, prcp) |>
   drop_na()
 
@@ -185,7 +186,9 @@ bootstrap_results |>
   )
 ```
 
-The bootstrap distribution of $\hat{R}^2$ is unimodal and approximately bell-shaped, with a slight left skew. It is centered around 0.941, which is close to the original estimate of 0.9409. The relatively narrow distribution indicates low sampling variability and high estimation precision. The 95% bootstrap confidence interval is (0.9344, 0.9466).
+
+The bootstrap distribution of $\(\hat{R}^2\)$ is unimodal and approximately bell-shaped, with a slight left skew. Most estimates are concentrated around 0.91–0.92. The relatively narrow distribution indicates low sampling variability. The 95% bootstrap confidence interval is (0.8933, 0.9275).
+
 
 ```{r}
 bootstrap_results |>
@@ -197,9 +200,25 @@ bootstrap_results |>
     y = "Density"
   ) 
 ```
+```{r}
+bootstrap_results |>
+  filter(
+    beta_ratio >= quantile(beta_ratio, 0.025),
+    beta_ratio <= quantile(beta_ratio, 0.975)
+  ) |>
+  ggplot(aes(x = beta_ratio)) +
+  geom_density(fill = "lightblue") +
+  labs(
+    title = "Bootstrap Distribution of Coefficient Ratio",
+    x = "Beta1 / Beta2",
+    y = "Density",
+    caption = "Only the central 95% of bootstrap estimates are shown."
+  )
+```
 
 
-The bootstrap distribution of $\hat{\beta}_1/\hat{\beta}_2$ is negatively skewed, with a long left tail. Most estimates are concentrated around -200 and -150. This skewness may be explained by the relatively small denominator, as values of $\hat{\beta}_2$ approaching zero from below can produce large negative ratios when $\hat{\beta}_1$ is positive. The 95% bootstrap confidence interval is (-277.1703, -125.7063).
+The bootstrap distribution of $\hat{\beta}_1/\hat{\beta}_2$ is asymmetric and substantially deviates from a normal distribution. Most estimates are negative, with a sharp peak around -400 and long tails on both sides. A smaller peak is observed in the positive region. The extreme values arise when the estimated precipitation coefficient approaches zero, making the coefficient ratio unstable. The additional plot showing the central 95% of the bootstrap estimates provides a clearer visualization of the main distribution.
+
 
 ```{r}
 bootstrap_results |>
@@ -218,7 +237,8 @@ bootstrap_results |>
   knitr::kable(digits = 4)
 ```
 
-The confidence intervals were constructed using the 2.5th and 97.5th percentiles of the 5000 bootstrap estimates.
+The 95% confidence intervals were constructed using the 2.5th and 97.5th percentiles of the 5,000 bootstrap estimates. The confidence interval for $\(\hat{R}^2\)$ is (0.8933, 0.9275), while the confidence interval for $\(\hat{\beta}_1/\hat{\beta}_2\)$ is (-5431.7722, 4837.4254). Compared with the relatively narrow interval for $\(\hat{R}^2\)$, the coefficient ratio has a very wide confidence interval spanning both negative and positive values, indicating substantial estimation uncertainty.
+
 
 ## Problem 3
 ```{r}
