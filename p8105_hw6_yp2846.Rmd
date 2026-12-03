@@ -199,7 +199,7 @@ bootstrap_results |>
 ```
 
 
-The bootstrap distribution of $\hat{\beta}_1/\hat{\beta}_2$ is negatively skewed, with a long left tail. Most estimates are concentrated around -180. This skewness may be explained by the relatively small denominator, as values of $\hat{\beta}_2$ approaching zero from below can produce large negative ratios. The 95% bootstrap confidence interval is (-277.1703, -125.7063).
+The bootstrap distribution of $\hat{\beta}_1/\hat{\beta}_2$ is negatively skewed, with a long left tail. Most estimates are concentrated around -200 and -150. This skewness may be explained by the relatively small denominator, as values of $\hat{\beta}_2$ approaching zero from below can produce large negative ratios when $\hat{\beta}_1$ is positive. The 95% bootstrap confidence interval is (-277.1703, -125.7063).
 
 ```{r}
 bootstrap_results |>
@@ -224,25 +224,45 @@ The confidence intervals were constructed using the 2.5th and 97.5th percentiles
 ```{r}
 birthweight_df =
   read_csv("data/birthweight.csv") |>
+  janitor::clean_names() |>
   mutate(
-    babysex = factor(babysex,
-                     levels = c(1, 2),
-                     labels = c("Male", "Female")),
-    frace = factor(frace),
-    mrace = factor(mrace),
-    malform = factor(malform,
-                     levels = c(0, 1),
-                     labels = c("Absent", "Present"))
+    babysex = case_match(
+      babysex,
+      1 ~ "male",
+      2 ~ "female"
+    ),
+    babysex = fct_infreq(babysex),
+    frace = case_match(
+      frace,
+      1 ~ "white",
+      2 ~ "black",
+      3 ~ "asian",
+      4 ~ "puerto rican",
+      8 ~ "other",
+      9 ~ "unknown"
+    ),
+    frace = fct_infreq(frace),
+    mrace = case_match(
+      mrace,
+      1 ~ "white",
+      2 ~ "black",
+      3 ~ "asian",
+      4 ~ "puerto rican",
+      8 ~ "other"
+    ),
+    mrace = fct_infreq(mrace),
+    malform = as.logical(malform)
   )
 
 birthweight_df |>
-  summarize(across(everything(), \(x) sum(is.na(x))))
-
-birthweight_df =
-  birthweight_df |>
-  drop_na()
+  summarize(
+    across(everything(), \(x) sum(is.na(x)))
+  )
 ```
-The birthweight dataset was cleaned by converting baby sex, father's race, mother's race, and the presence of malformations into categorical variables. No missing values were identified in the dataset.
+
+
+The birthweight dataset was cleaned by standardizing variable names, recoding baby sex and parental race into meaningful categorical labels, and converting these variables into factors ordered by frequency. The presence of malformations was converted into a logical variable. The dataset was also checked for missing values, and no missing values were identified.
+
 
 ```{r}
 my_model =
@@ -344,22 +364,24 @@ cv_results |>
   theme(legend.position = "none")
 ```
 
-Monte Carlo cross-validation was performed using 100 random splits, with 80% of the observations used for training and 20% used for testing.
+Monte Carlo cross-validation was performed using 100 random splits, with 80% of the observations used for training and 20% used for testing. The same training and testing splits were used for all three models to ensure a fair comparison.
 
 The proposed model has the lowest median RMSE of approximately 283 grams, followed by the interaction model at approximately 288 grams and the simple model at approximately 329 grams. The simple model also exhibits greater variability in prediction error across the random splits.
 
-Although the RMSE distributions of the proposed and interaction models overlap considerably, the proposed model generally achieves lower prediction errors. Overall, the proposed model demonstrates the best out-of-sample predictive performance among the three models.
+Although the RMSE distributions of the proposed and interaction models overlap considerably, the proposed model generally achieves slightly lower prediction errors. The improvement over the simple model is more pronounced. Overall, the proposed model demonstrates the best cross-validated predictive performance among the three models, although its advantage over the interaction model is relatively modest.
+
 
 ```{r}
 cv_results |>
   group_by(model) |>
   summarize(
     mean_rmse = mean(rmse),
+    median_rmse = median(rmse),
     sd_rmse = sd(rmse),
     .groups = "drop"
   ) |>
   arrange(mean_rmse) |>
-  knitr::kable(digits = 3)
+  knitr::kable(digits = 4)
 ```
 
 
