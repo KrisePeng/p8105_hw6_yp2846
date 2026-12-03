@@ -185,7 +185,7 @@ bootstrap_results |>
   )
 ```
 
-The bootstrap distribution of $\hat{R}^2$ is unimodal and approximately bell-shaped, with a slight left skew. It is centered around 0.941, which is close to the original estimate of 0.9409. The relatively narrow distribution indicates high estimation precision. The 95% bootstrap confidence interval is (0.9344, 0.9466).
+The bootstrap distribution of $\hat{R}^2$ is unimodal and approximately bell-shaped, with a slight left skew. It is centered around 0.941, which is close to the original estimate of 0.9409. The relatively narrow distribution indicates low sampling variability and high estimation precision. The 95% bootstrap confidence interval is (0.9344, 0.9466).
 
 ```{r}
 bootstrap_results |>
@@ -200,7 +200,6 @@ bootstrap_results |>
 
 
 The bootstrap distribution of $\hat{\beta}_1/\hat{\beta}_2$ is negatively skewed, with a long left tail. Most estimates are concentrated around -180. This skewness may be explained by the relatively small denominator, as values of $\hat{\beta}_2$ approaching zero from below can produce large negative ratios. The 95% bootstrap confidence interval is (-277.1703, -125.7063).
-
 
 ```{r}
 bootstrap_results |>
